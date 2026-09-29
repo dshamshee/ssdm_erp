@@ -4,13 +4,20 @@ import { db } from "@/lib/db";
 import { account, user } from "@/lib/db/schema/auth-schema";
 
 async function resetPassword(emailOrRollNo: string, newPassword: string) {
-  // 1. Find the user by email (or roll number email pattern: rollno@student.ssdm.local)
+  // If the input doesn't contain '@', treat it as a UAN and convert to synthetic email
+  const email = emailOrRollNo.includes("@")
+    ? emailOrRollNo
+    : `${emailOrRollNo.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()}@student.ssdm.local`;
+
+  console.log(`🔍 Looking up user with email: ${email}`);
+
+  // 1. Find the user by email
   const targetUser = await db.query.user.findFirst({
-    where: eq(user.email, emailOrRollNo),
+    where: eq(user.email, email),
   });
 
   if (!targetUser) {
-    console.error(`❌ User not found with email: ${emailOrRollNo}`);
+    console.error(`❌ User not found with email: ${email}`);
     process.exit(1);
   }
 
