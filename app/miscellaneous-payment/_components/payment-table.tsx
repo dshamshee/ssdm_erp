@@ -20,7 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useGetMiscPayments } from "../query/use-get-misc-payments";
-import { format } from "date-fns";
+import { formatPaymentDate } from "../lib/format-date";
 
 interface PaymentTableProps {
   onPrintReceipt: (payment: {
@@ -31,6 +31,7 @@ interface PaymentTableProps {
     amount: number;
     address: string;
     purpose: string;
+    paymentDate: string | null;
     createdAt: Date;
   }) => void;
 }
@@ -131,7 +132,7 @@ export function PaymentTable({ onPrintReceipt }: PaymentTableProps) {
                       {payment.purpose}
                     </TableCell>
                     <TableCell>
-                      {format(new Date(payment.createdAt), "dd/MM/yyyy")}
+                      {formatPaymentDate(payment.paymentDate, payment.createdAt)}
                     </TableCell>
                     <TableCell className="text-right">
                       <Button

@@ -18,7 +18,7 @@ interface PaymentFormFieldsProps {
 export function PaymentFormFields({ form }: PaymentFormFieldsProps) {
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Controller
           control={form.control}
           name="name"
@@ -52,6 +52,25 @@ export function PaymentFormFields({ form }: PaymentFormFieldsProps) {
                   onChange={field.onChange}
                   aria-invalid={fieldState.invalid}
                   min={1}
+                />
+                <FieldError errors={[fieldState.error]} />
+              </FieldContent>
+            </Field>
+          )}
+        />
+
+        <Controller
+          control={form.control}
+          name="paymentDate"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel required>Date</FieldLabel>
+              <FieldContent>
+                <Input
+                  type="date"
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  aria-invalid={fieldState.invalid}
                 />
                 <FieldError errors={[fieldState.error]} />
               </FieldContent>

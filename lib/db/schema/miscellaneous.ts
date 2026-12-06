@@ -1,4 +1,5 @@
 import {
+  date,
   integer,
   pgTable,
   text,
@@ -17,6 +18,7 @@ export const miscellaneousPaymentTable = pgTable("miscellaneous_payment", {
   amount: integer().notNull(),
   address: text().notNull(),
   purpose: text().notNull(),
+  paymentDate: date(),
   createdAt: timestamp().defaultNow().notNull(),
   updatedAt: timestamp().defaultNow().notNull(),
 });

@@ -86,6 +86,7 @@ export async function createMiscPayment(data: unknown) {
         amount: parsed.data.amount,
         address: parsed.data.address,
         purpose: parsed.data.purpose,
+        paymentDate: parsed.data.paymentDate,
       })
       .returning();
 

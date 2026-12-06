@@ -14,6 +14,7 @@ type PaymentRecord = {
   amount: number;
   address: string;
   purpose: string;
+  paymentDate: string | null;
   createdAt: Date;
 };
 

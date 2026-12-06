@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { format } from "date-fns";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ interface AddPaymentFormProps {
     amount: number;
     address: string;
     purpose: string;
+    paymentDate: string | null;
     createdAt: Date;
   }) => void;
 }
@@ -45,6 +47,7 @@ export function AddPaymentForm({ onPaymentCreated }: AddPaymentFormProps) {
       amount: 0,
       address: "",
       purpose: "",
+      paymentDate: format(new Date(), "yyyy-MM-dd"),
     },
   });
 
@@ -54,7 +57,14 @@ export function AddPaymentForm({ onPaymentCreated }: AddPaymentFormProps) {
       if (!result) return;
       toast.success(`Payment recorded! Invoice: ${result.invoiceNumber}`);
       onPaymentCreated(result);
-      form.reset({ reason: "", name: "", amount: 0, address: "", purpose: "" });
+      form.reset({
+        reason: "",
+        name: "",
+        amount: 0,
+        address: "",
+        purpose: "",
+        paymentDate: format(new Date(), "yyyy-MM-dd"),
+      });
     } catch (_e) {
       toast.error("Failed to save payment");
     }

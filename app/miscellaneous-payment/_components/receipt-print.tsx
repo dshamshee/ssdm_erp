@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef } from "react";
-import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { PrinterIcon, XIcon } from "lucide-react";
 import { numberToWords } from "../lib/number-to-words";
+import { formatPaymentDate } from "../lib/format-date";
 
 interface ReceiptPrintProps {
   payment: {
@@ -14,6 +14,7 @@ interface ReceiptPrintProps {
     amount: number;
     address: string;
     purpose: string;
+    paymentDate: string | null;
     createdAt: Date;
   };
   onClose: () => void;
@@ -21,6 +22,10 @@ interface ReceiptPrintProps {
 
 export function ReceiptPrint({ payment, onClose }: ReceiptPrintProps) {
   const receiptRef = useRef<HTMLDivElement>(null);
+  const formattedDate = formatPaymentDate(
+    payment.paymentDate,
+    payment.createdAt,
+  );
 
   const handlePrint = () => {
     // Use a hidden iframe for printing — avoids popup blockers and
@@ -202,7 +207,7 @@ export function ReceiptPrint({ payment, onClose }: ReceiptPrintProps) {
             <div class="footer-left">Regards</div>
             <div class="footer-right">
               <p class="signature">Signature of receiver</p>
-              <p class="date">Date: ${format(new Date(payment.createdAt), "dd/MM/yyyy")}</p>
+              <p class="date">Date: ${formattedDate}</p>
             </div>
           </div>
         </div>
@@ -302,7 +307,7 @@ export function ReceiptPrint({ payment, onClose }: ReceiptPrintProps) {
                   Signature of receiver
                 </p>
                 <p className="text-sm font-semibold text-gray-700">
-                  Date: {format(new Date(payment.createdAt), "dd/MM/yyyy")}
+                  Date: {formattedDate}
                 </p>
               </div>
             </div>
