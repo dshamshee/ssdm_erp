@@ -209,7 +209,13 @@ export async function searchAdmittedStudents(filters: {
 
     if (filters.status && filters.status !== "") {
       if (filters.status === "active") {
-        conditions.push(eq(AdmittedStudentTable.isActive, true));
+        conditions.push(
+          and(
+            eq(AdmittedStudentTable.isActive, true),
+            eq(AdmittedStudentTable.isDetained, false),
+            eq(AdmittedStudentTable.isPassed, false),
+          ),
+        );
       } else if (filters.status === "detained") {
         conditions.push(eq(AdmittedStudentTable.isDetained, true));
       } else if (filters.status === "passed") {
@@ -243,6 +249,9 @@ export async function searchAdmittedStudents(filters: {
             academicSession: true,
           },
         },
+        remarks: {
+          orderBy: (remark, { desc }) => [desc(remark.createdAt)],
+        },
       },
     });
 
@@ -270,11 +279,12 @@ export async function promoteStudentsToPassed(studentIds: string[]) {
       return { success: false, message: "No student IDs provided" };
     }
 
-    // Fetch the students to verify eligibility
+    // Fetch the students to verify eligibility (must not be detained or already passed)
     const eligibleStudents = await db.query.AdmittedStudentTable.findMany({
       where: and(
         inArray(AdmittedStudentTable.id, studentIds),
         sql`${AdmittedStudentTable.currentSemesterCount} >= 6`,
+        eq(AdmittedStudentTable.isDetained, false),
         eq(AdmittedStudentTable.isPassed, false),
       ),
       columns: { id: true },
@@ -286,7 +296,7 @@ export async function promoteStudentsToPassed(studentIds: string[]) {
       return {
         success: false,
         message:
-          "None of the selected students are eligible for Passed status (must be Semester 6 or higher and not already passed).",
+          "None of the selected students are eligible for Passed status (must be Semester 6 or higher, not detained, and not already passed).",
       };
     }
 

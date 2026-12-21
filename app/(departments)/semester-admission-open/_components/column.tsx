@@ -92,6 +92,7 @@ export const columns: ColumnDef<SemesterAdmissionOpenRow>[] = [
           sessionName={record.academicSession?.name ?? "N/A"}
           totalStudents={(record as any).totalStudents ?? 0}
           paidStudents={(record as any).paidStudents ?? 0}
+          detainedStudents={(record as any).detainedStudents ?? 0}
           studentList={(record as any).studentList ?? []}
         />
       );

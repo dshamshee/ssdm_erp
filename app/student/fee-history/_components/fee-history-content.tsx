@@ -4,6 +4,7 @@ import { IconAlertTriangle, IconArrowRight } from "@tabler/icons-react";
 import Link from "next/link";
 import { useGetStudentFeeData } from "../query/get-student-fee-data";
 import { CurrentSemesterFeeCard } from "./current-semester-fee-card";
+import { DetainedFeeNoticeCard } from "./detained-fee-notice-card";
 import { NextSemesterFeeCard } from "./next-semester-fee-card";
 import { PaymentHistoryTable } from "./payment-history-table";
 
@@ -65,6 +66,7 @@ export function FeeHistoryContent() {
     nextSemesterFees,
     pendingNextSemesterPayment,
     nextSemesterCount,
+    detentionInfo,
   } = data;
 
   // If profile is incomplete, show a message to complete profile first
@@ -97,15 +99,18 @@ export function FeeHistoryContent() {
     );
   }
 
+  const showDetainedCard = Boolean(detentionInfo?.isDetained || student.isDetained);
   const showNextSemesterCard =
-    hasPaid && nextSemesterAdmission && nextSemesterFees;
+    !showDetainedCard && hasPaid && nextSemesterAdmission && nextSemesterFees;
 
   return (
     <div className="space-y-8">
       {/* Fee Status Grid */}
       <div
         className={`grid grid-cols-1 ${
-          showNextSemesterCard ? "lg:grid-cols-2" : "grid-cols-1"
+          showNextSemesterCard || showDetainedCard
+            ? "lg:grid-cols-2"
+            : "grid-cols-1"
         } gap-8`}
       >
         <CurrentSemesterFeeCard
@@ -115,14 +120,26 @@ export function FeeHistoryContent() {
           isCurrentSemesterAdmissionOpen={isCurrentSemesterAdmissionOpen}
         />
 
-        {showNextSemesterCard && (
-          <NextSemesterFeeCard
-            student={student}
-            nextSemesterAdmission={nextSemesterAdmission}
-            nextSemesterFees={nextSemesterFees}
-            pendingNextSemesterPayment={pendingNextSemesterPayment}
+        {showDetainedCard ? (
+          <DetainedFeeNoticeCard
+            currentSemesterCount={student.currentSemesterCount}
             nextSemesterCount={nextSemesterCount}
+            hasPaidCurrentSemester={hasPaid}
+            detainRemark={
+              detentionInfo?.detainRemark || student.detainRemark || ""
+            }
+            isNextSemesterOpen={detentionInfo?.isNextSemesterOpen || false}
           />
+        ) : (
+          showNextSemesterCard && (
+            <NextSemesterFeeCard
+              student={student}
+              nextSemesterAdmission={nextSemesterAdmission}
+              nextSemesterFees={nextSemesterFees}
+              pendingNextSemesterPayment={pendingNextSemesterPayment}
+              nextSemesterCount={nextSemesterCount}
+            />
+          )
         )}
       </div>
 

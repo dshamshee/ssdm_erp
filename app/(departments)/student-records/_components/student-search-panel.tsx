@@ -8,7 +8,12 @@ import {
   getPaginationRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useGetAcademicSessions } from "@/app/(departments)/academic-session/query/get-academic-session";
 import { useGetCourses } from "@/app/(departments)/course/query/get-courses";
@@ -33,7 +38,9 @@ import {
   type SearchFilters,
   useSearchAdmittedStudents,
 } from "../query/search-admitted-students";
+import { DetainStudentDialog } from "./detain-student-dialog";
 import { PassConfirmDialog } from "./pass-confirm-dialog";
+import { RemoveDetainDialog } from "./remove-detain-dialog";
 import { StudentExpandedDetails } from "./student-expanded-details";
 
 const EMPTY_ARRAY: any[] = [];
@@ -215,7 +222,7 @@ export function StudentSearchPanel() {
         id: "status",
         header: "Status",
         cell: ({ row }: { row: any }) => {
-          const { isActive, isDetained, isPassed } = row.original;
+          const { isActive, isDetained, isPassed, detainRemark } = row.original;
           const maxSem = row.original.batch.course.duration * 2;
           const atMaxSem = row.original.currentSemesterCount >= maxSem;
 
@@ -230,7 +237,19 @@ export function StudentSearchPanel() {
             );
           }
           if (isDetained) {
-            return <Badge variant="destructive">Detained</Badge>;
+            return (
+              <div className="flex flex-col items-start gap-1">
+                <Badge variant="destructive">Detained</Badge>
+                {detainRemark && (
+                  <span
+                    className="text-[11px] text-muted-foreground truncate max-w-[160px]"
+                    title={detainRemark}
+                  >
+                    {detainRemark}
+                  </span>
+                )}
+              </div>
+            );
           }
           if (!isActive) {
             return <Badge variant="secondary">Inactive</Badge>;
@@ -256,35 +275,72 @@ export function StudentSearchPanel() {
         id: "actions",
         header: "Action",
         cell: ({ row }: { row: any }) => {
-          const isEligible =
-            row.original.currentSemesterCount >= 6 && !row.original.isPassed;
-
-          if (!isEligible) {
-            return (
-              <Button
-                size="sm"
-                disabled
-                className="bg-muted text-muted-foreground/50 border border-muted-foreground/10 text-xs h-8 px-2 cursor-not-allowed opacity-50"
-              >
-                🎓 Promote to Pass
-              </Button>
-            );
-          }
+          const { id, name, collegeRoll, currentSemesterCount, isDetained, isPassed, detainRemark } =
+            row.original;
+          const isPassEligible =
+            currentSemesterCount >= 6 && !isPassed && !isDetained;
 
           return (
-            <PassConfirmDialog
-              selectedNames={[row.original.name]}
-              isPending={promoteMutation.isPending}
-              onConfirm={() => handlePromoteSelected([row.original.id])}
-              trigger={
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!isPassed && !isDetained && (
+                <DetainStudentDialog
+                  students={[
+                    { id, name, collegeRoll, currentSemesterCount },
+                  ]}
+                  trigger={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-destructive/40 text-destructive hover:bg-destructive/10 text-xs h-8 px-2"
+                    >
+                      <ShieldAlert data-icon="inline-start" />
+                      Detain
+                    </Button>
+                  }
+                />
+              )}
+
+              {isDetained && (
+                <RemoveDetainDialog
+                  students={[{ id, name, collegeRoll, detainRemark }]}
+                  trigger={
+                    <Button size="sm" variant="outline" className="text-xs h-8 px-2">
+                      <ShieldCheck data-icon="inline-start" />
+                      Remove Detain
+                    </Button>
+                  }
+                />
+              )}
+
+              {!isPassEligible ? (
                 <Button
                   size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 px-2"
+                  disabled
+                  title={
+                    isDetained
+                      ? "Cannot promote detained student to Passed"
+                      : undefined
+                  }
+                  className="bg-muted text-muted-foreground/50 border border-muted-foreground/10 text-xs h-8 px-2 cursor-not-allowed opacity-50"
                 >
                   🎓 Promote to Pass
                 </Button>
-              }
-            />
+              ) : (
+                <PassConfirmDialog
+                  selectedNames={[name]}
+                  isPending={promoteMutation.isPending}
+                  onConfirm={() => handlePromoteSelected([id])}
+                  trigger={
+                    <Button
+                      size="sm"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 px-2"
+                    >
+                      🎓 Promote to Pass
+                    </Button>
+                  }
+                />
+              )}
+            </div>
           );
         },
       },
@@ -312,7 +368,7 @@ export function StudentSearchPanel() {
         ),
       },
     ];
-  }, [promoteMutation.isPending]);
+  }, [promoteMutation.isPending, handlePromoteSelected]);
 
   // Table instance
   const table = useReactTable({
@@ -320,8 +376,7 @@ export function StudentSearchPanel() {
     columns,
     state: { rowSelection },
     getRowId: (row) => row.id,
-    enableRowSelection: (row) =>
-      row.original.currentSemesterCount >= 6 && !row.original.isPassed,
+    enableRowSelection: (row) => !row.original.isPassed,
     onRowSelectionChange: setRowSelection,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
@@ -330,17 +385,31 @@ export function StudentSearchPanel() {
     initialState: { pagination: { pageSize: 15 } },
   });
 
-  // Compute selected eligible students directly from rowSelection state
-  const selectedEligibleIds = useMemo(() => {
-    return Object.keys(rowSelection).filter((id) => rowSelection[id]);
-  }, [rowSelection]);
-
-  const selectedEligibleNames = useMemo(() => {
+  // Compute selected student groups directly from rowSelection state
+  const selectedStudents = useMemo(() => {
     if (!students) {
       return [];
     }
-    return students.filter((s) => rowSelection[s.id]).map((s) => s.name);
+    return students.filter((s) => rowSelection[s.id]);
   }, [rowSelection, students]);
+
+  const selectedDetainable = useMemo(
+    () => selectedStudents.filter((s) => !s.isPassed && !s.isDetained),
+    [selectedStudents],
+  );
+
+  const selectedUndetainable = useMemo(
+    () => selectedStudents.filter((s) => !s.isPassed && s.isDetained),
+    [selectedStudents],
+  );
+
+  const selectedPassEligible = useMemo(
+    () =>
+      selectedStudents.filter(
+        (s) => s.currentSemesterCount >= 6 && !s.isPassed && !s.isDetained,
+      ),
+    [selectedStudents],
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -539,30 +608,82 @@ export function StudentSearchPanel() {
               </span>
             </div>
 
-            {/* Central Bulk Promotion Button in Top Bar */}
-            {selectedEligibleIds.length > 0 ? (
-              <div className="flex items-center gap-3 p-1 px-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 animate-in fade-in slide-in-from-top-1 duration-200">
-                <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
-                  Selected <strong>{selectedEligibleIds.length}</strong>{" "}
-                  eligible student{selectedEligibleIds.length !== 1 ? "s" : ""}
+            {/* Central Bulk Action Buttons in Top Bar */}
+            {selectedStudents.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2 p-1.5 px-3 rounded-lg bg-muted/60 border animate-in fade-in slide-in-from-top-1 duration-200">
+                <span className="text-xs font-medium text-foreground">
+                  Selected <strong>{selectedStudents.length}</strong>{" "}
+                  student{selectedStudents.length !== 1 ? "s" : ""}
                 </span>
-                <PassConfirmDialog
-                  selectedNames={selectedEligibleNames}
-                  isPending={promoteMutation.isPending}
-                  onConfirm={() => handlePromoteSelected(selectedEligibleIds)}
-                  trigger={
-                    <Button
-                      size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3"
-                    >
-                      🎓 Promote Selected to Pass
-                    </Button>
-                  }
-                />
+
+                {selectedDetainable.length > 0 && (
+                  <DetainStudentDialog
+                    students={selectedDetainable.map((s) => ({
+                      id: s.id,
+                      name: s.name,
+                      collegeRoll: s.collegeRoll,
+                      currentSemesterCount: s.currentSemesterCount,
+                    }))}
+                    onSuccess={() => setRowSelection({})}
+                    trigger={
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        className="text-xs h-8 px-3"
+                      >
+                        <ShieldAlert data-icon="inline-start" />
+                        Detain ({selectedDetainable.length})
+                      </Button>
+                    }
+                  />
+                )}
+
+                {selectedUndetainable.length > 0 && (
+                  <RemoveDetainDialog
+                    students={selectedUndetainable.map((s) => ({
+                      id: s.id,
+                      name: s.name,
+                      collegeRoll: s.collegeRoll,
+                      detainRemark: s.detainRemark,
+                    }))}
+                    onSuccess={() => setRowSelection({})}
+                    trigger={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-xs h-8 px-3"
+                      >
+                        <ShieldCheck data-icon="inline-start" />
+                        Remove Detain ({selectedUndetainable.length})
+                      </Button>
+                    }
+                  />
+                )}
+
+                {selectedPassEligible.length > 0 && (
+                  <PassConfirmDialog
+                    selectedNames={selectedPassEligible.map((s) => s.name)}
+                    isPending={promoteMutation.isPending}
+                    onConfirm={() =>
+                      handlePromoteSelected(
+                        selectedPassEligible.map((s) => s.id),
+                      )
+                    }
+                    trigger={
+                      <Button
+                        size="sm"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3"
+                      >
+                        🎓 Promote to Pass ({selectedPassEligible.length})
+                      </Button>
+                    }
+                  />
+                )}
               </div>
             ) : (
               <span className="text-xs text-muted-foreground">
-                Select checkboxes to perform bulk promotions (Semester ≥ 6 only)
+                Select checkboxes for bulk Detain, Remove Detain, or Promote to
+                Pass (Sem ≥ 6, non-detained)
               </span>
             )}
           </div>
@@ -594,7 +715,17 @@ export function StudentSearchPanel() {
                     <Fragment key={row.id}>
                       <TableRow
                         className="even:bg-muted/10 data-[state=selected]:bg-emerald-500/5 hover:bg-muted/5 cursor-pointer"
-                        onClick={() => row.toggleExpanded()}
+                        onClick={(e) => {
+                          const target = e.target as HTMLElement;
+                          if (
+                            target.closest(
+                              "button, input, a, textarea, [role='dialog']",
+                            )
+                          ) {
+                            return;
+                          }
+                          row.toggleExpanded();
+                        }}
                       >
                         {row.getVisibleCells().map((cell) => (
                           <TableCell key={cell.id}>

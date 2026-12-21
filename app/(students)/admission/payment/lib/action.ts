@@ -18,6 +18,97 @@ import {
   safeJsonParse,
 } from "@/lib/sanitize-for-gateway";
 
+type StudentRecord = typeof AdmittedStudentTable.$inferSelect;
+
+/**
+ * Validate whether a student is eligible to pay for targetSemesterCount.
+ * Detained students can pay pending current-semester fees, but cannot pay
+ * for next-semester admission until the detain flag is removed.
+ */
+async function validateSemesterPaymentTarget(
+  student: StudentRecord,
+  targetSemesterCount: number,
+) {
+  if (student.isPassed) {
+    return {
+      ok: false as const,
+      error: {
+        success: false as const,
+        message: "You have already completed and passed this course.",
+      },
+    };
+  }
+
+  if (!student.isActive) {
+    return {
+      ok: false as const,
+      error: {
+        success: false as const,
+        message:
+          "Your student profile is currently inactive. Please contact the college administration.",
+      },
+    };
+  }
+
+  if (
+    targetSemesterCount < 1 ||
+    targetSemesterCount > student.currentSemesterCount + 1
+  ) {
+    return {
+      ok: false as const,
+      error: {
+        success: false as const,
+        message: "Invalid semester selected for fee payment.",
+      },
+    };
+  }
+
+  if (
+    student.isDetained &&
+    targetSemesterCount > student.currentSemesterCount
+  ) {
+    return {
+      ok: false as const,
+      error: {
+        success: false as const,
+        isDetained: true,
+        detainRemark: student.detainRemark || "",
+        studentName: student.name,
+        targetSemesterCount,
+        message: `You are currently marked as Detained and cannot take admission to Semester ${targetSemesterCount}.`,
+      },
+    };
+  }
+
+  const batch = await db.query.batchTable.findFirst({
+    where: eq(batchTable.id, student.batchId),
+    with: { course: true },
+  });
+
+  if (!batch) {
+    return {
+      ok: false as const,
+      error: {
+        success: false as const,
+        message: "Batch fee information not found.",
+      },
+    };
+  }
+
+  const maxSemester = (batch.course?.duration ?? 4) * 2;
+  if (targetSemesterCount > maxSemester) {
+    return {
+      ok: false as const,
+      error: {
+        success: false as const,
+        message: "Target semester exceeds the maximum course duration.",
+      },
+    };
+  }
+
+  return { ok: true as const, batch };
+}
+
 export async function getStudentPaymentDetails(params: {
   uan?: string;
   studentId?: string;
@@ -60,14 +151,15 @@ export async function getStudentPaymentDetails(params: {
       };
     }
 
-    // Fetch batch fee
-    const batch = await db.query.batchTable.findFirst({
-      where: eq(batchTable.id, student.batchId),
-    });
-
-    if (!batch) {
-      return { success: false, message: "Batch fee information not found." };
+    const validation = await validateSemesterPaymentTarget(
+      student,
+      targetSemesterCount,
+    );
+    if (!validation.ok) {
+      return validation.error;
     }
+
+    const { batch } = validation;
 
     const tuitionFee = batch.perSemesterFee;
 
@@ -199,6 +291,52 @@ export async function initiatePayment(params: {
 
     if (!student) {
       return { success: false, message: "Student record not found." };
+    }
+
+    const existingSuccessfulPayment =
+      await db.query.StudentFeePaymentTable.findFirst({
+        where: and(
+          eq(StudentFeePaymentTable.studentId, student.id),
+          eq(StudentFeePaymentTable.semesterCount, targetSemesterCount),
+          eq(StudentFeePaymentTable.status, "Success"),
+        ),
+      });
+
+    if (existingSuccessfulPayment) {
+      return {
+        success: false,
+        message: `Fee for Semester ${targetSemesterCount} has already been paid.`,
+      };
+    }
+
+    const validation = await validateSemesterPaymentTarget(
+      student,
+      targetSemesterCount,
+    );
+    if (!validation.ok) {
+      return validation.error;
+    }
+
+    const { batch } = validation;
+
+    if (targetSemesterCount > 1) {
+      const semesterAdmission =
+        await db.query.semesterAdmissionOpenTable.findFirst({
+          where: and(
+            eq(
+              semesterAdmissionOpenTable.academicSessionId,
+              batch.academicSessionId,
+            ),
+            eq(semesterAdmissionOpenTable.semesterCount, targetSemesterCount),
+          ),
+        });
+
+      if (!semesterAdmission) {
+        return {
+          success: false,
+          message: `Semester ${targetSemesterCount} admission is not open yet.`,
+        };
+      }
     }
 
     const totalAmount = tuitionFee + practicalFee + lateFee;
@@ -568,9 +706,13 @@ export async function processPaymentReturn(
 
       if (student) {
         // Promote currentSemesterCount by 1 if payment is for student's next semester
+        // and the student is eligible (not detained, active, not passed)
         if (
           existingPayment.semesterCount ===
-          student.currentSemesterCount + 1
+            student.currentSemesterCount + 1 &&
+          !student.isDetained &&
+          student.isActive &&
+          !student.isPassed
         ) {
           await db
             .update(AdmittedStudentTable)

@@ -16,7 +16,9 @@ export function DashboardBanner({ student, batch }: DashboardBannerProps) {
             <IconSchool className="h-3.5 w-3.5" />
             {student.isPassed
               ? "Graduated Profile"
-              : "Active Admission Profile"}
+              : student.isDetained
+                ? "Detained — Next Admission On Hold"
+                : "Active Admission Profile"}
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text bg-gradient-to-r from-white via-slate-100 to-indigo-100">
             Welcome back, {student.name}!
