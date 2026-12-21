@@ -1,8 +1,14 @@
 "use client";
 
 import { format } from "date-fns";
-import { EditStudentDialog } from "./edit-student-dialog";
+import { AlertTriangleIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
 import { useGetActiveSubjects } from "@/app/(departments)/enrolled-student/query/get-active-subjects";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DetainStudentDialog } from "./detain-student-dialog";
+import { EditStudentDialog } from "./edit-student-dialog";
+import { RemoveDetainDialog } from "./remove-detain-dialog";
 
 interface StudentExpandedDetailsProps {
   student: any;
@@ -19,14 +25,31 @@ export function StudentExpandedDetails({
 
   const getSubLabel = (idOrArr: any) => {
     const id = Array.isArray(idOrArr) ? idOrArr[0] : idOrArr;
-    if (!id) return "N/A";
+    if (!id) {
+      return "N/A";
+    }
     const sub = subjects.find((s) => s.id === id);
     return sub ? `${sub.name} (${sub.code})` : "N/A";
   };
 
+  const remarks: Array<{
+    id: string;
+    remarkType: string;
+    importance: string;
+    remark: string;
+    createdAt: string | Date;
+  }> = Array.isArray(student.remarks) ? student.remarks : [];
+
+  const detainCount = remarks.filter((r) =>
+    r.remark.startsWith("[DETAINED"),
+  ).length;
+  const clearedCount = remarks.filter((r) =>
+    r.remark.startsWith("[DETENTION CLEARED"),
+  ).length;
+
   return (
     <div className="p-4 bg-muted/30 border rounded-lg gap-6 flex flex-col animate-in fade-in slide-in-from-top-1 duration-200">
-      <div className="flex items-center justify-between border-b pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
             Detailed Profile
@@ -35,8 +58,56 @@ export function StudentExpandedDetails({
             Detailed personal, academic, subject, and contact records.
           </p>
         </div>
-        <EditStudentDialog student={student} />
+        <div className="flex flex-wrap items-center gap-2">
+          {!student.isPassed && !student.isDetained && (
+            <DetainStudentDialog
+              students={[
+                {
+                  id: student.id,
+                  name: student.name,
+                  collegeRoll: student.collegeRoll,
+                  currentSemesterCount: student.currentSemesterCount,
+                },
+              ]}
+              trigger={
+                <Button size="sm" variant="destructive">
+                  <ShieldAlertIcon data-icon="inline-start" />
+                  Detain Student
+                </Button>
+              }
+            />
+          )}
+          {student.isDetained && (
+            <RemoveDetainDialog
+              students={[
+                {
+                  id: student.id,
+                  name: student.name,
+                  collegeRoll: student.collegeRoll,
+                  detainRemark: student.detainRemark,
+                },
+              ]}
+              trigger={
+                <Button size="sm" variant="outline">
+                  <ShieldCheckIcon data-icon="inline-start" />
+                  Remove Detain
+                </Button>
+              }
+            />
+          )}
+          <EditStudentDialog student={student} />
+        </div>
       </div>
+
+      {student.isDetained && (
+        <Alert variant="destructive">
+          <AlertTriangleIcon />
+          <AlertTitle>Student is Currently Detained</AlertTitle>
+          <AlertDescription>
+            {student.detainRemark || "No detain remark provided."}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Personal Details Card */}
@@ -202,6 +273,61 @@ export function StudentExpandedDetails({
           </div>
         </div>
       </div>
+
+      {/* Detention & Remark Audit History */}
+      {remarks.length > 0 && (
+        <div className="flex flex-col gap-3 bg-card p-3 rounded-md border shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+            <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Detention &amp; Remark History
+            </h4>
+            <div className="flex items-center gap-2">
+              <Badge variant="destructive">
+                Detained: {detainCount} {detainCount === 1 ? "time" : "times"}
+              </Badge>
+              <Badge variant="secondary">
+                Cleared: {clearedCount} {clearedCount === 1 ? "time" : "times"}
+              </Badge>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            {remarks.map((entry) => {
+              const isDetainEntry = entry.remark.startsWith("[DETAINED");
+              const isClearEntry = entry.remark.startsWith("[DETENTION CLEARED");
+              return (
+                <div
+                  key={entry.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Badge
+                      variant={
+                        isDetainEntry
+                          ? "destructive"
+                          : isClearEntry
+                            ? "secondary"
+                            : "outline"
+                      }
+                    >
+                      {isDetainEntry
+                        ? "Detained"
+                        : isClearEntry
+                          ? "Cleared"
+                          : entry.remarkType}
+                    </Badge>
+                    <span className="text-foreground break-words">
+                      {entry.remark}
+                    </span>
+                  </div>
+                  <span className="text-muted-foreground shrink-0 font-mono">
+                    {format(new Date(entry.createdAt), "dd MMM yyyy, p")}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -53,11 +53,14 @@ export async function getSemesterAdmissionOpens() {
     for (const record of rawRecords) {
       let totalStudents = 0;
       let paidStudents = 0;
+      let detainedStudents = 0;
       let studentList: Array<{
         id: string;
         name: string;
         collegeRoll: string;
         paid: boolean;
+        isDetained: boolean;
+        detainRemark?: string;
         transactionId?: string;
         paidAt?: string;
       }> = [];
@@ -78,10 +81,18 @@ export async function getSemesterAdmissionOpens() {
             eq(AdmittedStudentTable.isActive, true),
             eq(AdmittedStudentTable.isPassed, false),
           ),
-          columns: { id: true, name: true, collegeRoll: true },
+          columns: {
+            id: true,
+            name: true,
+            collegeRoll: true,
+            isDetained: true,
+            detainRemark: true,
+          },
         });
 
-        totalStudents = students.length;
+        const eligibleStudents = students.filter((s) => !s.isDetained);
+        detainedStudents = students.length - eligibleStudents.length;
+        totalStudents = eligibleStudents.length;
 
         if (students.length > 0) {
           const studentIds = students.map((s) => s.id);
@@ -96,7 +107,9 @@ export async function getSemesterAdmissionOpens() {
           });
 
           const paidStudentIds = new Set(payments.map((p) => p.studentId));
-          paidStudents = paidStudentIds.size;
+          paidStudents = eligibleStudents.filter((s) =>
+            paidStudentIds.has(s.id),
+          ).length;
 
           studentList = students.map((s) => {
             const payment = payments.find((p) => p.studentId === s.id);
@@ -105,6 +118,8 @@ export async function getSemesterAdmissionOpens() {
               name: s.name,
               collegeRoll: s.collegeRoll,
               paid: paidStudentIds.has(s.id),
+              isDetained: s.isDetained,
+              detainRemark: s.detainRemark || undefined,
               transactionId: payment?.transactionId,
               paidAt: payment?.createdAt
                 ? new Date(payment.createdAt).toLocaleDateString("en-IN")
@@ -114,7 +129,13 @@ export async function getSemesterAdmissionOpens() {
         }
       }
 
-      data.push({ ...record, totalStudents, paidStudents, studentList });
+      data.push({
+        ...record,
+        totalStudents,
+        paidStudents,
+        detainedStudents,
+        studentList,
+      });
     }
 
     return { success: true, data };

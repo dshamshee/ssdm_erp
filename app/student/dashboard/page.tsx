@@ -5,6 +5,7 @@ import { fetchDashboardData } from "./query/fetch-dashboard-data";
 import { checkPendingFee } from "./query/check-pending-fee";
 import { DashboardBanner } from "./_components/dashboard-banner";
 import { CongratulationsCard } from "./_components/congratulations-card";
+import { DetainedAlertCard } from "./_components/detained-alert-card";
 import { AcademicProfileGrid } from "./_components/academic-profile-grid";
 import { CompleteProfileBanner } from "./_components/complete-profile-banner";
 import { FeePaymentPopup } from "./_components/fee-payment-popup";
@@ -83,6 +84,9 @@ export default async function StudentDashboardPage() {
 
         {/* Welcome Premium Gradient Banner */}
         <DashboardBanner student={student} batch={batch} />
+
+        {/* Detention Notice Banner */}
+        <DetainedAlertCard student={student} />
 
         {/* Passed & Completed Course Congratulations Card */}
         <CongratulationsCard student={student} batch={batch} />

@@ -4,12 +4,11 @@ import { useState } from "react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -26,6 +25,8 @@ export interface StudentPaymentDetail {
   name: string;
   collegeRoll: string;
   paid: boolean;
+  isDetained?: boolean;
+  detainRemark?: string;
   transactionId?: string;
   paidAt?: string;
 }
@@ -35,6 +36,7 @@ interface PaymentDetailsDialogProps {
   sessionName: string;
   totalStudents: number;
   paidStudents: number;
+  detainedStudents?: number;
   studentList: StudentPaymentDetail[];
 }
 
@@ -43,10 +45,13 @@ export function PaymentDetailsDialog({
   sessionName,
   totalStudents,
   paidStudents,
+  detainedStudents = 0,
   studentList,
 }: PaymentDetailsDialogProps) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "paid" | "unpaid">("all");
+  const [filter, setFilter] = useState<"all" | "paid" | "unpaid" | "detained">(
+    "all",
+  );
 
   const percent =
     totalStudents > 0 ? Math.round((paidStudents / totalStudents) * 100) : 0;
@@ -60,7 +65,8 @@ export function PaymentDetailsDialog({
     const matchesStatus =
       filter === "all" ||
       (filter === "paid" && student.paid) ||
-      (filter === "unpaid" && !student.paid);
+      (filter === "unpaid" && !student.paid && !student.isDetained) ||
+      (filter === "detained" && Boolean(student.isDetained));
 
     return matchesSearch && matchesStatus;
   });
@@ -116,7 +122,10 @@ export function PaymentDetailsDialog({
             </div>
             <div className="text-xs text-slate-400 font-medium">
               {paidStudents} students completed their registration out of{" "}
-              {totalStudents} total students.
+              {totalStudents} eligible students
+              {detainedStudents > 0
+                ? ` (${detainedStudents} detained excluded).`
+                : "."}
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -176,6 +185,17 @@ export function PaymentDetailsDialog({
             >
               Unpaid
             </button>
+            <button
+              type="button"
+              onClick={() => setFilter("detained")}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                filter === "detained"
+                  ? "bg-white text-destructive shadow-sm"
+                  : "text-slate-400 hover:text-slate-700"
+              }`}
+            >
+              Detained
+            </button>
           </div>
         </div>
 
@@ -216,6 +236,15 @@ export function PaymentDetailsDialog({
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {student.isDetained && (
+                      <Badge
+                        variant="destructive"
+                        title={student.detainRemark || "Detained"}
+                        className="rounded-lg text-[10px] font-bold"
+                      >
+                        Detained
+                      </Badge>
+                    )}
                     {student.paid ? (
                       <div className="flex flex-col items-end gap-1">
                         <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/20 rounded-lg text-[10px] font-bold">
@@ -228,7 +257,7 @@ export function PaymentDetailsDialog({
                           </span>
                         )}
                       </div>
-                    ) : (
+                    ) : !student.isDetained ? (
                       <Badge
                         variant="secondary"
                         className="bg-slate-100 text-slate-400 border-slate-200/50 rounded-lg text-[10px] font-bold"
@@ -236,7 +265,7 @@ export function PaymentDetailsDialog({
                         <IconX className="h-3 w-3 inline mr-1" />
                         Unpaid
                       </Badge>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               ))}

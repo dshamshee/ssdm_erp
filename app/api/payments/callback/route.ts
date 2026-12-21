@@ -205,9 +205,13 @@ export async function POST(req: Request) {
 
       if (student) {
         // Promote currentSemesterCount by 1 if payment is for student's next semester
+        // and the student is eligible (not detained, active, not passed)
         if (
           existingPayment.semesterCount ===
-          student.currentSemesterCount + 1
+            student.currentSemesterCount + 1 &&
+          !student.isDetained &&
+          student.isActive &&
+          !student.isPassed
         ) {
           await db
             .update(AdmittedStudentTable)

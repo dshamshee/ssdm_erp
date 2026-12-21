@@ -88,6 +88,17 @@ export function ProfileSidebar({ student }: ProfileSidebarProps) {
         <p className="text-[11px] text-muted-foreground font-medium">
           Semester {student.currentSemesterCount}
         </p>
+
+        {student.isDetained && student.detainRemark && (
+          <div className="mt-3 w-full rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-left">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-destructive">
+              Detain Remark
+            </span>
+            <p className="mt-0.5 text-xs font-medium text-foreground break-words">
+              {student.detainRemark}
+            </p>
+          </div>
+        )}
       </div>
 
       <Separator />

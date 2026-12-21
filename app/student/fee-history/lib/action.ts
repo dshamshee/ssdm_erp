@@ -70,6 +70,7 @@ export async function getStudentFeeData() {
     });
 
     // Check if next semester count exists in semester_admission_open
+    const maxSemester = (batch?.course?.duration ?? 4) * 2;
     const nextSemesterCount = student.currentSemesterCount + 1;
     const nextSemesterPaid = await db.query.StudentFeePaymentTable.findFirst({
       where: and(
@@ -79,8 +80,11 @@ export async function getStudentFeeData() {
       ),
     });
 
-    const nextSemesterAdmission =
-      nextSemesterPaid || !batch || student.isPassed
+    const nextSemesterAdmissionRecord =
+      nextSemesterPaid ||
+      !batch ||
+      student.isPassed ||
+      nextSemesterCount > maxSemester
         ? null
         : await db.query.semesterAdmissionOpenTable.findFirst({
             where: and(
@@ -91,6 +95,17 @@ export async function getStudentFeeData() {
               eq(semesterAdmissionOpenTable.semesterCount, nextSemesterCount),
             ),
           });
+
+    // Block next semester admission if student is detained
+    const nextSemesterAdmission = student.isDetained
+      ? null
+      : nextSemesterAdmissionRecord;
+
+    const detentionInfo = {
+      isDetained: student.isDetained,
+      detainRemark: student.detainRemark || "",
+      isNextSemesterOpen: !!nextSemesterAdmissionRecord,
+    };
 
     // Check if current semester admission window is open
     let isCurrentSemesterAdmissionOpen = false;
@@ -230,6 +245,7 @@ export async function getStudentFeeData() {
           ? { createdAt: pendingNextSemesterPayment.createdAt.toISOString() }
           : null,
         nextSemesterCount,
+        detentionInfo,
       },
     };
   } catch (error) {
